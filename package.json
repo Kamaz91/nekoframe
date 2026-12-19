@@ -1,6 +1,6 @@
 {
     "name": "nekobot",
-    "version": "13.1.0",
+    "version": "13.2.0",
     "description": "discord bot",
     "main": "./build/NekoBot.js",
     "type": "module",
@@ -17,7 +17,7 @@
         "knex": "^3.1.0",
         "lodash": "^4.17.19",
         "moment": "^2.29.4",
-        "mysql2": "^3.13.0",
+        "pg": "^8.23.1",
         "winston": "^3.8.2"
     },
     "scripts": {
@@ -52,6 +52,7 @@
     "homepage": "https://github.com/Kamaz91/NekoBot#readme",
     "devDependencies": {
         "@types/node": "^22.20.2",
+        "@types/pg": "^8.23.1",
         "discord-api-types": "^0.38.55",
         "typescript": "^7.0.2"
     }

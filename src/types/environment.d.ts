@@ -7,7 +7,6 @@ declare global {
             DB_HOST: string;
             DB_USER: string;
             DB_PORT: string;
-            DB_CLIENT: string
 
             CLIENT_ID: string;
 

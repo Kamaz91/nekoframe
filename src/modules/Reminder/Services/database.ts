@@ -23,6 +23,8 @@ export function addReminder(data: NewReminder): Promise<boolean> {
             fulfillment_timestamp: data.fulfillment_timestamp,
             is_active: 1
         })
+        // PostgreSQL only returns the inserted rows when asked to.
+        .returning("id")
         .then((rows) => {
             if (rows.length > 0) {
                 return true;

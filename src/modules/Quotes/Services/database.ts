@@ -42,7 +42,7 @@ export async function getQuote(guildId, quotePosition?): Promise<Quote> {
 }
 
 export async function randomQuote(guildId): Promise<Quote> {
-    return Database().select("*").from("quotes").where({ guild_id: guildId, hidden: 0 }).orderByRaw("RAND()").first();
+    return Database().select("*").from("quotes").where({ guild_id: guildId, hidden: 0 }).orderByRaw("random()").first();
 }
 
 export async function getQuotesCount(guildId: guildId): Promise<number> {
