@@ -1,12 +1,14 @@
-import { ModuleBuilder } from "../..//utils/index.js";
-import ModuleManager from "../../core/ModuleManager.js";
-import { StartCron } from "../../modules/Reminder/cronJob.js"
+import Module from "../../includes/Module.class.js";
 import logger from "../../services/logger/index.js";
 
-const module = new ModuleBuilder();
-module.setExecute(() => {
-    logger.info("Reminder: Started");
-    StartCron();
-});
+import commands from "./commands.js";
+import { StartCron } from "./Services/cronJob.js";
 
-ModuleManager.addModule("Reminder", module.cfg, module.execute);
+const ReminderModule = new Module("Reminder")
+    .setCommands(commands)
+    .setExecute(() => {
+        logger.info("[Reminder] module loaded");
+        StartCron();
+    });
+
+export default ReminderModule;

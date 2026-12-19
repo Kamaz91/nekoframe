@@ -1,9 +1,9 @@
-import { Client, Events } from "discord.js";
+import { MessageFlags, Client, Events } from "discord.js";
 import logger from "../services/logger/index.js";
 import { InteractionObjectInterface } from "../interfaces/InteractionObject.js";
 import EventEmitter from "events";
 import { ManagerInteractionTypes } from "../types/core.js";
-import { InteractionObject } from "../includes/InteractionObject.class.js";
+import { InteractionObject } from "./InteractionObject.class.js";
 
 export default class InteractionManager extends EventEmitter {
     public Client: Client;
@@ -80,7 +80,7 @@ export default class InteractionManager extends EventEmitter {
             return;
         }
         if (Interaction.isRepliable()) {
-            Interaction.reply({ content: "Sorry This Interaction is not avaible or outdated", ephemeral: true })
+            Interaction.reply({ content: "Sorry This Interaction is not avaible or outdated", flags: MessageFlags.Ephemeral })
                 .catch((e) => {
                     logger.error("InteractionManager: Cant send Not Executable reply");
                     logger.error(JSON.stringify(e));

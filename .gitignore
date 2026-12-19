@@ -4,3 +4,4 @@ build
 logs
 todo.txt
 .env
+tsconfig.tsbuildinfo

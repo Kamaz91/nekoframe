@@ -1,6 +1,9 @@
 import { Knex } from 'knex';
 
-import { ApiTokens, User, GuildMember, Guild, GuildChannel, MessageCounterUserStats, AutoPurgeSettings, AutoPurgeMessage, Quote } from './database'
+import { ApiTokens, User, GuildMember, Guild, GuildChannel } from './database.js';
+import { AutoPurgeSettings, AutoPurgeMessage } from '../modules/AutoPurge/Types/autoPurge.js';
+import { MessageCounterUserStats } from '../modules/MessageCounter/Types/messageCounter.js';
+import { Quote } from '../modules/Quotes/Types/quotes.js';
 
 declare module 'knex/types/tables' {
     interface Tables {

@@ -1,5 +1,5 @@
 import knexPkg, { Knex } from "knex";
-import logger from "../../services/logger/index.js";
+import logger from "../logger/index.js";
 
 const knex = knexPkg.default;
 

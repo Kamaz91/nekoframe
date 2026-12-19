@@ -1,4 +1,4 @@
-import logger from '../../services/logger/index.js';
+import logger from '../logger/index.js';
 import { getConnection, connect, disconnect } from "./dbconnect.js";
 
 connect().then((database) => {

@@ -1,15 +1,15 @@
-import { ModuleBuilder } from "../../utils/index.js";
-import cfg from "./config.js"
+import Module from "../../includes/Module.class.js";
 import logger from "../../services/logger/index.js";
-import ModuleManager from "../../core/ModuleManager.js";
 
-const module = new ModuleBuilder();
+import commands from "./commands.js";
+import QuotesSettings from "./Services/settings.js";
 
-module.setConfig(cfg.sql, cfg.template, cfg.prepareData);
-module.setExecute(() => {
-    logger.info("Quotes");
-});
+// Quotes has no event handlers - the whole logic lives in the /quote command.
+const QuotesModule = new Module("Quotes")
+    .setSettings(QuotesSettings)
+    .setCommands(commands)
+    .setExecute(() => {
+        logger.info("[Quotes] module loaded");
+    });
 
-ModuleManager.addModule("Quotes", module.cfg, module.execute);
-
-export default module;
+export default QuotesModule;

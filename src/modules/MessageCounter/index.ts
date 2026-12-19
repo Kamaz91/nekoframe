@@ -1,19 +1,18 @@
-import cfg from "./config.js";
-import EventsManager from "../../core/EventsManager.js";
 import { Events } from "discord.js";
-import { processMessage } from "./counter.js";
-import { ModuleBuilder } from "../../utils/index.js"
+import Module from "../../includes/Module.class.js";
+import EventsManager from "../../core/EventsManager.js";
 import logger from "../../services/logger/index.js";
-import ModuleManager from "../../core/ModuleManager.js";
 
-const module = new ModuleBuilder();
+import commands from "./commands.js";
+import MessageCounterSettings from "./Services/settings.js";
+import { processMessage } from "./Services/counter.js";
 
-module.setConfig(cfg.sql, cfg.template, cfg.prepareData);
-module.setExecute(() => {
-    logger.info("Message Counter");
-    EventsManager.addEventTask(Events.MessageCreate, processMessage);
-});
+const MessageCounterModule = new Module("MessageCounter")
+    .setSettings(MessageCounterSettings)
+    .setCommands(commands)
+    .setExecute(() => {
+        logger.info("[MessageCounter] module loaded");
+        EventsManager.addEventTask(Events.MessageCreate, processMessage);
+    });
 
-ModuleManager.addModule("MessageCounter", module.cfg, module.execute);
-
-export default module;
+export default MessageCounterModule;

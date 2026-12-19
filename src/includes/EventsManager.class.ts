@@ -11,6 +11,9 @@ export default class EventsManager {
         this.Events = new Map();
     }
 
+    /**
+     * Initializes the event manager by setting up event listeners for all events defined in the Events enum.
+     */
     setEventListeners() {
         for (const [, eventName] of Object.entries(Events)) {
 
@@ -33,6 +36,11 @@ export default class EventsManager {
         }
     }
 
+    /**
+     * Adds a new task to the specified event(s).
+     * @param Events - The name of the event or an array of event names.
+     * @param newTask - The function to be executed when the event is triggered.
+     */
     public addEventTask(Events: Events | Events[], newTask: Function) {
         if (typeof Events !== "object") {
             var arr = new Array();

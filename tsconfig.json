@@ -1,13 +1,16 @@
 {
   "include": [
     "./src/*.ts",
-    "src/types/environment.d.ts"
+    "src/modules/**/*.ts",
+    "src/types/environment.d.ts",
+    "src/services/database/migrations/**/*.ts"
   ],
   "exclude": [
     "node_modules",
     "build"
   ],
   "compilerOptions": {
+    "strict": false,
     "skipLibCheck": true,
     "module": "Node16",
     "moduleResolution": "node16",
@@ -17,12 +20,12 @@
       "ESNext",
       "DOM"
     ],
-    "baseUrl": ".",
+    "rootDir": "./src",
     "outDir": "./build/",
     "typeRoots": [
       "./node_modules/@types/",
       "./src/types"
     ],
-    "types": [],
+    "types": []
   }
 }

@@ -1,4 +1,3 @@
-import ModuleBuilder from "./ModuleBuilder.js";
 import Timer from "./Timer.js";
 
 function wait(timeout, callback?) {
@@ -14,4 +13,4 @@ function errorLog(logger, text, error) {
     logger.error(JSON.stringify(error));
 }
 
-export { ModuleBuilder, Timer, wait, errorLog };
+export { Timer, wait, errorLog };
