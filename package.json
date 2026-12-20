@@ -1,40 +1,45 @@
 {
-    "name": "nekobot",
-    "version": "1.0.0",
-    "description": "discord bot",
-    "main": "main.js",
-    "dependencies": {
-        "bufferutil": "^4.0.1",
-        "colors": "^1.4.0",
-        "console-stamp": "^0.2.9",
-        "cron": "^1.7.2",
-        "discord.js": "^12",
-        "knex": "^0.19.5",
-        "lodash": "^4.17.19",
-        "moment": "^2.24.0",
-        "mysql2": "^1.7.0",
-        "opusscript": "^0.0.3",
-        "request": "^2.81.0",
-        "request-promise": "^4.2.5",
-        "youtube-audio-stream": "^0.0.48",
-        "ytdl-core": "^0.14.0"
+    "name": "neko-framework",
+    "version": "0.1.0",
+    "description": "Module based Discord bot framework: modules, commands, interactions, events and per-guild settings on top of discord.js and Knex",
+    "type": "module",
+    "main": "./build/index.js",
+    "types": "./build/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./build/index.d.ts",
+            "import": "./build/index.js"
+        }
     },
-    "devDependencies": {},
+    "files": [
+        "build"
+    ],
     "scripts": {
-        "start": "node main.js",
-        "test": "echo \"Error: no test specified\" && exit 1"
+        "clean": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\"",
+        "build": "npm run clean && tsc --build",
+        "watch": "tsc --build --watch",
+        "prepare": "npm run build"
+    },
+    "peerDependencies": {
+        "discord.js": "^14.27.0",
+        "knex": "^3.1.0",
+        "pg": "^8.23.1"
+    },
+    "dependencies": {
+        "winston": "^3.8.2"
+    },
+    "devDependencies": {
+        "@types/node": "^22.20.2",
+        "@types/pg": "^8.23.1",
+        "discord.js": "^14.27.0",
+        "knex": "^3.1.0",
+        "pg": "^8.23.1",
+        "typescript": "^7.0.2"
     },
     "repository": {
         "type": "git",
-        "url": "git+https://Kamaz91@github.com/Kamaz91/NekoBot.git"
+        "url": "git+https://github.com/Kamaz91/nekoframe.git"
     },
-    "keywords": [
-        "discord"
-    ],
     "author": "Kamil Świątek",
-    "license": "ISC",
-    "bugs": {
-        "url": "https://github.com/Kamaz91/NekoBot/issues"
-    },
-    "homepage": "https://github.com/Kamaz91/NekoBot#readme"
+    "license": "ISC"
 }
