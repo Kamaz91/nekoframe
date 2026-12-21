@@ -11,6 +11,7 @@ import type { EventsManager } from "./EventsManager.js";
 import type { InteractionManager } from "./InteractionManager.js";
 import type { InteractionObject } from "./InteractionObject.js";
 import type { Logger } from "./logger.js";
+import type { ModuleReactions } from "./ReactionManager.js";
 import type { Settings } from "./Settings.js";
 
 export type GuildId = Snowflake | string;
@@ -65,6 +66,8 @@ export interface ModuleContext {
     settings: Settings.Manager;
     events: EventsManager;
     interactions: InteractionManager;
+    /** Reaction listeners; everything registered here belongs to this module. */
+    reactions: ModuleReactions;
     /** Name of the module the context belongs to. */
     moduleName: string;
 }

@@ -8,6 +8,7 @@ import { createLogger, type Logger, type LoggerOptions } from "./logger.js";
 import { runMigrations } from "./migrations.js";
 import type { Module } from "./Module.js";
 import { ModuleManager } from "./ModuleManager.js";
+import { ReactionManager } from "./ReactionManager.js";
 import { Settings } from "./Settings.js";
 
 export interface BotOptions {
@@ -55,6 +56,7 @@ export class Bot {
     public readonly settings: Settings.Manager;
     public readonly events: EventsManager;
     public readonly interactions: InteractionManager;
+    public readonly reactions: ReactionManager;
     public readonly modules: ModuleManager;
 
     private readonly options: BotOptions;
@@ -68,9 +70,11 @@ export class Bot {
         this.settings = new Settings.Manager(this.db, this.logger);
         this.events = new EventsManager(this.client, this.logger);
         this.interactions = new InteractionManager(this.client, this.logger);
+        this.reactions = new ReactionManager(this.client, this.logger, this.settings);
         this.modules = new ModuleManager(this);
 
         this.events.setEventListeners();
+        this.reactions.attach();
         this.setClientListeners();
 
         if (options.modules) {

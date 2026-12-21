@@ -63,13 +63,71 @@ const ping: CommandDefinition = {
 export default new Module("Ping")
     .setCommands([ping])
     .setExecute((ctx) => {
-        // ctx: bot, client, db, logger, settings, events, interactions, moduleName
+        // ctx: bot, client, db, logger, settings, events, interactions, reactions, moduleName
         ctx.events.addEventTask(Events.MessageCreate, (message) => { /* ... */ });
     });
 ```
 
 Buttons, modals and select menus use a `customId` of `name` or `name:<id>`;
 the handler registered as `name` receives the id as its second argument.
+
+### Reactions
+
+`ctx.reactions` registers reaction listeners owned by the module. The manager
+reads raw gateway packets, so it also works for messages that are not cached
+(e.g. a reaction-role message after a restart) without enabling partials.
+Needs the `GuildMessageReactions` intent (`DirectMessageReactions` for DMs).
+
+```ts
+.setExecute((ctx) => {
+    // one message
+    ctx.reactions.onMessage(messageId, async (event) => {
+        const member = await event.fetchMember();
+        await member?.roles.add(roleId);
+    }, { emojis: ["✅", "<:neko:123456789012345678>"] });
+
+    // a channel together with its threads, add + remove
+    ctx.reactions.onChannel(channelId, async (event) => { /* ... */ },
+        { includeThreads: true, events: ["add", "remove"] });
+
+    // a single thread
+    ctx.reactions.onThread(threadId, (event) => { /* ... */ });
+
+    // one user, or members with a role (anywhere, or narrowed by the options)
+    ctx.reactions.onUser(userId, (event) => { /* ... */ }, { guildId });
+    ctx.reactions.onRole([modRoleId, adminRoleId], (event) => { /* ... */ }, { channelId });
+
+    // everything at once
+    const listener = ctx.reactions.listen({
+        guildId,                       // or messageId / channelId; none = everywhere
+        events: ["add"],               // add | remove | removeAll | removeEmoji
+        emojis: ["👍"],                // unicode, id, "name:id" or "<:name:id>"
+        userIds: [userId],
+        roleIds: [roleId],             // members with these roles (AND with userIds)
+        roleMatch: "any",              // any (default) | all
+        ignoreBots: true,              // default true
+        ignoreSelf: true,              // default true
+        requireModuleEnabled: true,    // only where the module is enabled in the guild
+        filter: async (event) => event.messageAuthorId === userId,
+        once: false,
+        maxCalls: 10,
+        expiresIn: 60_000,             // ms
+        removeOnDelete: true,          // drop it with its message/channel (default true)
+        onEnd: (reason) => { /* removed | expired | limit | messageDeleted | channelDeleted */ },
+        handler: async (event, listener) => {
+            await event.removeUserReaction();
+        },
+    });
+    listener.remove();
+});
+```
+
+The event carries ids only (`guildId`, `channelId`, `messageId`, `userId`,
+`emoji`, `emojiKey`, `messageAuthorId`, `burst`, `member`); everything else is
+fetched on demand: `fetchMessage()`, `fetchChannel()`, `fetchUser()`,
+`fetchMember()`, `fetchReaction()`. `ctx.reactions.removeAll()` drops every
+listener of the module; `bot.reactions` is the global manager. A handler that
+throws is logged and does not affect other listeners.
 
 ### Per-guild settings
 

@@ -46,7 +46,7 @@ export class ModuleManager {
     /** Builds the context handed to a module and to its interaction handlers. */
     createContext(moduleName: string): ModuleContext {
         const bot = this.bot;
-        return {
+        const ctx = {
             bot,
             client: bot.client,
             db: bot.db,
@@ -55,7 +55,9 @@ export class ModuleManager {
             events: bot.events,
             interactions: bot.interactions,
             moduleName,
-        };
+        } as ModuleContext;
+        ctx.reactions = bot.reactions.forModule(moduleName, ctx);
+        return ctx;
     }
 
     /**

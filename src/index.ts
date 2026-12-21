@@ -22,6 +22,21 @@ export { ModuleManager } from "./ModuleManager.js";
 export { InteractionObject } from "./InteractionObject.js";
 export { InteractionManager } from "./InteractionManager.js";
 export { EventsManager } from "./EventsManager.js";
+export {
+    ReactionManager,
+    ReactionListener,
+    ModuleReactions,
+    normalizeEmojiInput,
+    type ReactionEvent,
+    type ReactionEventType,
+    type ReactionEmoji,
+    type ReactionHandler,
+    type ReactionListenerOptions,
+    type ReactionHelperOptions,
+    type ReactionUserOptions,
+    type ReactionRoleOptions,
+    type ReactionListenerEndReason,
+} from "./ReactionManager.js";
 export { Settings } from "./Settings.js";
 export { Store } from "./Store.js";
 export { createLogger, type Logger, type LoggerOptions, type LogLevelName } from "./logger.js";
