@@ -18,7 +18,8 @@
         "clean": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\"",
         "build": "npm run clean && tsc --build",
         "watch": "tsc --build --watch",
-        "prepare": "npm run build"
+        "prepare": "npm run build",
+        "test": "npm run build && node --test"
     },
     "peerDependencies": {
         "discord.js": "^14.27.0",

@@ -24,9 +24,18 @@ export function createDatabase(config: Knex.Config, logger: Logger, options: Dat
         pg.types.setTypeParser(pg.types.builtins.NUMERIC, (value: string) => parseFloat(value));
     }
 
-    return knex(config).on("connection-error", (error) => {
-        logger.error("[Database] connection-error");
-        logger.error(error);
+    return knex({
+        ...config,
+        // During an outage Knex warns about every failed query; the
+        // ConnectionManager already reports the outage itself.
+        log: config.log ?? {
+            debug: (message) => logger.debug(`[Database] ${message}`),
+            warn: (message) => String(message).startsWith("Acquire connection error")
+                ? logger.debug(`[Database] ${message}`)
+                : logger.warn(`[Database] ${message}`),
+            error: (message) => logger.error(`[Database] ${message}`),
+            deprecate: (message) => logger.warn(`[Database] ${message}`),
+        },
     });
 }
 

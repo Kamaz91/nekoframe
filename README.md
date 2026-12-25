@@ -10,7 +10,7 @@ writes modules.
 ```jsonc
 // package.json of the bot
 "dependencies": {
-    "neko-framework": "github:Kamaz91/nekoframe#v0.1.0",   // from GitHub (tag)
+    "neko-framework": "github:Kamaz91/nekoframe#0.2",      // from GitHub (version branch)
     // "neko-framework": "file:../neko-framework",               // local development
     "discord.js": "^14.27.0",
     "knex": "^3.1.0",
@@ -25,7 +25,7 @@ builds the package.
 For a local `file:` dependency add `install-links=true` to the bot's `.npmrc`,
 so npm copies the package instead of symlinking it (a symlink would resolve the
 framework's own dev copies of discord.js/knex). After changing the framework:
-`npm run build` here, then `npm install ../neko-framework` in the bot.
+`npm run build` (and `npm test`) here, then `npm install ../neko-framework` in the bot.
 
 ## Usage
 
@@ -43,6 +43,9 @@ const bot = createBot({
 
 await bot.start();
 ```
+
+`start()` waits for the database first, then reads the token and logs in to
+Discord. Neither has to be available: both are retried until they answer.
 
 ### Module
 
@@ -63,13 +66,71 @@ const ping: CommandDefinition = {
 export default new Module("Ping")
     .setCommands([ping])
     .setExecute((ctx) => {
-        // ctx: bot, client, db, logger, settings, events, interactions, reactions, moduleName
+        // ctx: bot, client, db, logger, settings, events, interactions, reactions,
+        //      connections, tasks, whenOnline, moduleName
         ctx.events.addEventTask(Events.MessageCreate, (message) => { /* ... */ });
     });
 ```
 
 Buttons, modals and select menus use a `customId` of `name` or `name:<id>`;
 the handler registered as `name` receives the id as its second argument.
+
+### Connections
+
+`bot.connections` (`ctx.connections`) watches the database and Discord:
+`isUp(name)`, `getStatus()`, `waitFor(...names)` and the events `up` / `down`.
+Discord counts as down only after 20 s without a gateway connection
+(`connections.discordGracePeriod`), because short drops are routine.
+
+A module is paused while a connection it needs is down. By default it needs
+both; a module that does not touch the database should say so:
+
+```ts
+new Module("Ping").setRequires(["discord"])
+```
+
+While a module is paused:
+
+- events added with `ctx.events` and reactions of `ctx.reactions` are skipped
+  (tasks added with `bot.events` belong to no module and are never paused),
+- its commands and buttons answer with `unavailableMessage`,
+- functions wrapped in `ctx.whenOnline()` do nothing. Wrap cron jobs with it:
+
+```ts
+.setExecute((ctx) => {
+    job = new CronJob("0 * * * * *", ctx.whenOnline(checkReminders));
+    job.start();
+})
+.setStop(() => job.stop())      // runs on bot.stop(), still connected
+```
+
+A module can also keep receiving events without the database and only require
+it where it is used: `setRequires(["discord"])` together with
+`ctx.whenOnline(job, ["database"])` and `ctx.tasks.run(save, { requires: ["database"], ttl })`.
+
+A module whose connection is down at start is executed once it is up. Per-guild
+settings fetched before an outage stay in use during it.
+
+### Tasks
+
+`ctx.tasks.run()` runs work that needs a connection. Without a `ttl` a task
+that cannot run now is dropped; with one it waits in the queue that long:
+
+```ts
+const result = await ctx.tasks.run(() => channel.send({ embeds: [embed] }), {
+    name: "delete log",
+    ttl: 60 * 60_000,         // still worth sending within an hour
+    requires: ["discord"],    // default: what the module requires
+    idempotent: false,        // true = may be repeated if the connection broke midway
+});
+// { status: "done", value } | { status: "failed", error } | { status: "dropped", reason }
+```
+
+The promise never rejects. A task should be a single operation, because the
+whole function runs again after a failed connection. Tasks that waited run one
+at a time per module, oldest first, and a module may have `tasks.maxQueued`
+(500) of them. The queue is in memory: keep what must survive a restart in the
+database. Never queue replies to interactions, Discord waits only 3 s for them.
 
 ### Reactions
 

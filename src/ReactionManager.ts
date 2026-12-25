@@ -546,6 +546,7 @@ export class ReactionManager {
         const options = listener.options;
         try {
             if (!listener.active) return;
+            if (listener.ctx && !listener.ctx.bot.modules.canReceive(listener.ctx.moduleName)) return;
 
             if (listener.emojiKeys && (!event.emojiKey || !listener.emojiKeys.has(event.emojiKey))) return;
 

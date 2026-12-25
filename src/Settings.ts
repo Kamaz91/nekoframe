@@ -25,7 +25,15 @@ export namespace Settings {
         private GuildModules: Map<GuildId, GuildModules> = new Map();
         private ModulesTemplates: Map<ModuleName, ModuleConfig<any, any>> = new Map();
 
-        constructor(private readonly db: Knex, private readonly logger?: Logger) { }
+        /**
+         * @param isDatabaseUp - lets modules fall back to the settings they already
+         * have without querying a database known to be down.
+         */
+        constructor(
+            private readonly db: Knex,
+            private readonly logger?: Logger,
+            private readonly isDatabaseUp: () => boolean = () => true
+        ) { }
 
         /**
          * Adds a module template to the ModulesTemplates map.
@@ -51,7 +59,7 @@ export namespace Settings {
             this.GuildModules.set(guildId, guildModules);
             // Initialize modules for the guild based on the templates
             this.ModulesTemplates.forEach((moduleTemplate) => {
-                const module = new Module(moduleTemplate, guildId, this.db, this.logger);
+                const module = new Module(moduleTemplate, guildId, this.db, this.logger, this.isDatabaseUp);
                 guildModules.addModule(module);
             });
         }
@@ -151,6 +159,21 @@ export namespace Settings {
                     .catch(error => this.logger?.error(`[Settings] Error loading data for module: ${module.name} for guild: ${guildId}: ${error}`))
             );
             return Promise.all(loading).then(() => undefined);
+        }
+
+        /**
+         * Loads the enabled state of the modules whose earlier load failed.
+         * Called by the Bot at start and when the database is back.
+         * @returns {Promise<boolean>} - true when nothing is missing any more.
+         */
+        async loadMissingGuildData(): Promise<boolean> {
+            const isComplete = (guildModules: GuildModules) =>
+                Array.from(guildModules.getModulesForGuild()?.values() ?? []).every(module => module.isLoaded());
+
+            await Promise.all(Array.from(this.GuildModules)
+                .filter(([, guildModules]) => !isComplete(guildModules))
+                .map(([guildId]) => this.loadGuildData(guildId)));
+            return Array.from(this.GuildModules.values()).every(isComplete);
         }
     }
 
@@ -284,7 +307,8 @@ export namespace Settings {
 
 
         async getDataFromDatabase(guildId: GuildId, db: Knex): Promise<Database> {
-            const results = await Promise.allSettled(
+            // A failed query rejects: an unreachable table must not look like an empty one.
+            const results = await Promise.all(
                 this.dataTablesList.map(table =>
                     db.table(table.tableName)
                         .where('guild_id', guildId)
@@ -294,11 +318,7 @@ export namespace Settings {
 
             const data = {} as Record<string, any[]>;
             for (const result of results) {
-                if (result.status === "fulfilled") {
-                    data[result.value.alias] = result.value.rows;
-                } else {
-                    data[result.reason?.alias ?? "unknown"] = [];
-                }
+                data[result.alias] = result.rows;
             }
             return data as Database;
         }
@@ -325,11 +345,14 @@ export namespace Settings {
 
         private config: ModuleConfig<any, ModuleType<Name>>;
         private enabled: boolean = false;
+        private loaded: boolean = false;
 
         private db: Knex;
         private logger?: Logger;
+        private isDatabaseUp: () => boolean;
 
-        constructor(moduleTemplate: ModuleConfig<any, ModuleType<Name>>, guildId: GuildId, db: Knex, logger?: Logger) {
+        constructor(moduleTemplate: ModuleConfig<any, ModuleType<Name>>, guildId: GuildId, db: Knex, logger?: Logger, isDatabaseUp: () => boolean = () => true) {
+            this.isDatabaseUp = isDatabaseUp;
             this.db = db;
             this.logger = logger;
             this.guildId = guildId;
@@ -359,11 +382,18 @@ export namespace Settings {
 
         /**
          * Retrieves the module's data, refreshing it if it hasn't been fetched in the last 5 minutes.
+         * When the refresh fails, the data fetched before is returned.
+         * @throws {Error} If the data could not be fetched and never was before.
          * @returns {Promise<ModuleType<Name>>}
          */
         async getData(): Promise<ModuleType<Name>> {
             if (!this.lastFetchTime || (Date.now() - this.lastFetchTime) > 5 * 60 * 1000) {
-                await this.refreshData();
+                if (this.lastFetchTime && !this.isDatabaseUp()) return this.data;
+                try {
+                    await this.refreshData();
+                } catch (error) {
+                    if (!this.lastFetchTime) throw error;
+                }
             }
             return this.data;
         }
@@ -372,12 +402,16 @@ export namespace Settings {
             return this.enabled;
         }
 
+        /** Whether the enabled state has been read from the database. */
+        isLoaded(): boolean {
+            return this.loaded;
+        }
+
         /**
          * Changes the state of the module (enabled/disabled) and updates the database.
          * @param enabled - A boolean indicating whether to enable or disable the module.
          */
         async changeModuleState(enabled: boolean) {
-            this.enabled = enabled;
             const settings = {
                 guild_id: this.guildId,
                 module_name: this.name,
@@ -390,6 +424,8 @@ export namespace Settings {
                 .insert(settings)
                 .onConflict(['guild_id', 'module_name'])
                 .merge();
+            this.enabled = enabled;
+            this.loaded = true;
         }
 
         /**
@@ -406,6 +442,7 @@ export namespace Settings {
                 // PostgreSQL returns a boolean, MySQL returned 0/1.
                 this.enabled = settings.enabled === true || settings.enabled === 1;
             }
+            this.loaded = true;
         }
     }
 }

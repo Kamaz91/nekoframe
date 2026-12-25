@@ -72,3 +72,18 @@ export class EventsManager {
         }
     }
 }
+
+/** The events manager as a module sees it (`ctx.events`). */
+export class ModuleEvents {
+    constructor(private readonly manager: EventsManager, private readonly canReceive: () => boolean) { }
+
+    /**
+     * Adds a new task to the specified event(s). Events that arrive while the
+     * module is paused are skipped, not replayed later.
+     */
+    addEventTask(events: Events | Events[], task: Task) {
+        this.manager.addEventTask(events, (...args) => {
+            if (this.canReceive()) return task(...args);
+        });
+    }
+}
