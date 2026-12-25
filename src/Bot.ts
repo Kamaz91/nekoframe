@@ -1,7 +1,8 @@
-import { Client, ClientOptions, Events, GatewayIntentBits, Guild } from "discord.js";
+import { Client, ClientOptions, Events, GatewayIntentBits } from "discord.js";
 import type { Knex } from "knex";
 import { registerCommands, type RegisterCommandsOptions } from "./commands.js";
-import { checkConnection, createDatabase, type DatabaseOptions } from "./database.js";
+import { ConnectionManager, getConnectionFailure, type ConnectionOptions } from "./ConnectionManager.js";
+import { createDatabase, type DatabaseOptions } from "./database.js";
 import { EventsManager } from "./EventsManager.js";
 import { InteractionManager } from "./InteractionManager.js";
 import { createLogger, type Logger, type LoggerOptions } from "./logger.js";
@@ -10,6 +11,7 @@ import type { Module } from "./Module.js";
 import { ModuleManager } from "./ModuleManager.js";
 import { ReactionManager } from "./ReactionManager.js";
 import { Settings } from "./Settings.js";
+import { TaskQueue, type TaskQueueOptions } from "./TaskQueue.js";
 
 export interface BotOptions {
     /**
@@ -30,6 +32,12 @@ export interface BotOptions {
     modules?: Module[];
     /** Delays between login attempts, in ms. The last one repeats forever. */
     reconnectDelays?: number[];
+    /** Watching of the database and Discord connections. */
+    connections?: ConnectionOptions;
+    /** Queue of the modules' tasks (`ctx.tasks`). */
+    tasks?: TaskQueueOptions;
+    /** Reply to a command whose module is paused, because the database is down. */
+    unavailableMessage?: string;
     /** Handle SIGINT (graceful stop) and log unhandled rejections. Default: true. */
     handleProcessSignals?: boolean;
     /** Log every discord.js debug message at debug level. Default: true. */
@@ -37,6 +45,13 @@ export interface BotOptions {
 }
 
 const DEFAULT_RECONNECT_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 120_000, 300_000];
+
+/** Longest time the modules get to finish when the bot stops. */
+const STOP_MODULES_TIMEOUT_MS = 5_000;
+/** SIGINT ends the process after this long even if disconnecting hangs. */
+const STOP_TIMEOUT_MS = 10_000;
+
+const SETTINGS_LOAD_ATTEMPTS = 5;
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
@@ -53,6 +68,8 @@ export class Bot {
     public readonly client: Client;
     public readonly db: Knex;
     public readonly logger: Logger;
+    public readonly connections: ConnectionManager;
+    public readonly tasks: TaskQueue;
     public readonly settings: Settings.Manager;
     public readonly events: EventsManager;
     public readonly interactions: InteractionManager;
@@ -67,11 +84,15 @@ export class Bot {
         this.logger = isLogger(options.logger) ? options.logger : createLogger(options.logger as LoggerOptions | undefined);
         this.client = new Client({ ...options.clientOptions, intents: options.intents ?? [GatewayIntentBits.Guilds] });
         this.db = createDatabase(options.database, this.logger, options.databaseOptions);
-        this.settings = new Settings.Manager(this.db, this.logger);
+        this.connections = new ConnectionManager(this.client, this.db, this.logger, options.connections);
+        this.settings = new Settings.Manager(this.db, this.logger, () => this.connections.isUp("database"));
         this.events = new EventsManager(this.client, this.logger);
-        this.interactions = new InteractionManager(this.client, this.logger);
+        this.interactions = new InteractionManager(this.client, this.logger, options.unavailableMessage);
         this.reactions = new ReactionManager(this.client, this.logger, this.settings);
         this.modules = new ModuleManager(this);
+        this.setConnectionListeners();
+        // After the listeners above, so waiting tasks run last.
+        this.tasks = new TaskQueue(this.connections, this.logger, options.tasks);
 
         this.events.setEventListeners();
         this.reactions.attach();
@@ -94,25 +115,19 @@ export class Bot {
     }
 
     /**
-     * Checks the database, resolves the token and logs in (retrying forever
-     * with back-off). Modules are started once the client is ready.
+     * Waits for the database, then resolves the token and logs in to Discord
+     * (both retried forever). Modules are started once the client is ready.
      */
     async start(): Promise<void> {
         if (this.options.handleProcessSignals ?? true) {
             this.setProcessListeners();
         }
 
-        const database = await checkConnection(this.db);
-        if (database.status) {
-            this.logger.info("[Database] " + database.message);
-        } else {
-            this.logger.error("[Database] ERROR while connecting to database");
-            this.logger.error(database.message);
-        }
+        this.logger.info("[Database] Connecting...");
+        this.connections.startMonitoring();
 
-        const token = typeof this.options.token === "function"
-            ? await this.options.token(this.db)
-            : this.options.token;
+        const token = await this.resolveToken();
+        if (this.stopping) return;
 
         if (!token) {
             throw new Error("Bot token is empty");
@@ -123,7 +138,11 @@ export class Bot {
 
     /** Disconnects from Discord and closes the database pool. */
     async stop(): Promise<void> {
+        if (this.stopping) return;
         this.stopping = true;
+        await Promise.race([this.modules.stopModules(), sleep(STOP_MODULES_TIMEOUT_MS)]);
+        this.tasks.stop();
+        this.connections.stop();
         await this.client.destroy();
         await this.db.destroy();
         this.logger.info("Bot stopped");
@@ -140,6 +159,22 @@ export class Bot {
     /** Runs the framework's migrations and the given directories. */
     migrate(directories: string[] = []) {
         return runMigrations(this.db, directories);
+    }
+
+    /** Waits for the database and resolves the token, again if the connection breaks meanwhile. */
+    private async resolveToken(): Promise<string | undefined> {
+        while (await this.connections.waitFor("database")) {
+            if (typeof this.options.token !== "function") return this.options.token;
+            try {
+                return await this.options.token(this.db);
+            } catch (error) {
+                if (!getConnectionFailure(error)) throw error;
+                this.logger.error(`[Database] Connection lost while reading the token: ${error}`);
+                await sleep(1_000);
+                await this.connections.checkDatabase();
+            }
+        }
+        return undefined;
     }
 
     private async loginWithRetry(token: string) {
@@ -163,9 +198,30 @@ export class Bot {
         }
     }
 
-    private async initGuild(guild: Pick<Guild, "id">) {
-        this.settings.ensureGuildModules(guild.id);
-        await this.settings.loadGuildData(guild.id);
+    /**
+     * Loads the guild settings that are not loaded yet. Does nothing while the
+     * database is down: it is called again when the database is back.
+     */
+    private async loadSettings() {
+        for (let attempt = 1; attempt <= SETTINGS_LOAD_ATTEMPTS; attempt++) {
+            if (this.stopping || !this.connections.isUp("database")) return;
+            if (await this.settings.loadMissingGuildData()) return;
+            await sleep(1_000);
+        }
+        this.logger.error("[Settings] Some guild modules could not be loaded and stay disabled");
+    }
+
+    private setConnectionListeners() {
+        this.connections.on("down", (name) => this.modules.logConnectionChange(name));
+        this.connections.on("up", async (name) => {
+            this.modules.logConnectionChange(name);
+            try {
+                if (name === "database") await this.loadSettings();
+                await this.modules.startWaiting();
+            } catch (error) {
+                this.logger.error(`[Connections] Error while resuming after ${name}: ${error}`);
+            }
+        });
     }
 
     private setClientListeners() {
@@ -176,8 +232,9 @@ export class Bot {
             logger.info("Connected!");
             logger.info("[Settings] Initializing guild modules...");
             try {
-                const guilds = await readyClient.guilds.fetch();
-                await Promise.all(Array.from(guilds.values()).map(guild => this.initGuild(guild)));
+                const guilds = readyClient.guilds.cache;
+                for (const guildId of guilds.keys()) this.settings.ensureGuildModules(guildId);
+                await this.loadSettings();
                 logger.info(`[Settings] Initialized ${guilds.size} guilds.`);
             } catch (error) {
                 logger.error("[Settings] Error during guild initialization");
@@ -193,7 +250,8 @@ export class Bot {
 
         client.on(Events.GuildCreate, (guild) => {
             logger.info(`[Settings] New guild joined: ${guild.id}`);
-            this.initGuild(guild).catch(error => logger.error(`[Settings] Error initializing guild ${guild.id}: ${error}`));
+            this.settings.ensureGuildModules(guild.id);
+            this.loadSettings().catch(error => logger.error(`[Settings] Error initializing guild ${guild.id}: ${error}`));
         });
 
         client.on("shardReconnecting", (id) => logger.info(`Shard ${id} reconnecting...`));
@@ -210,7 +268,7 @@ export class Bot {
     private setProcessListeners() {
         process.once("SIGINT", () => {
             this.logger.info("Caught SIGINT.");
-            this.stop().finally(() => process.exit(0));
+            Promise.race([this.stop(), sleep(STOP_TIMEOUT_MS)]).finally(() => process.exit(0));
         });
 
         // Prevent unhandled rejections (e.g. DNS failure during login) from crashing the process.
