@@ -1,6 +1,6 @@
 {
     "name": "neko-framework",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Module based Discord bot framework: modules, commands, interactions, events and per-guild settings on top of discord.js and Knex",
     "type": "module",
     "main": "./build/index.js",
@@ -18,7 +18,8 @@
         "clean": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\"",
         "build": "npm run clean && tsc --build",
         "watch": "tsc --build --watch",
-        "prepare": "npm run build"
+        "prepare": "npm run build",
+        "test": "npm run build && node --test"
     },
     "peerDependencies": {
         "discord.js": "^14.27.0",
